@@ -140,16 +140,8 @@ class AdViewModel: ObservableObject {
         
         switch adType {
         case .REWARD:
-            #if DEBUG
-            print("[AdViewModel] Preloading WebViews for \(rewardAds.count) reward ads")
-            #endif
-            for ad in rewardAds {
-                let vm = BaseWebViewVM(ad: ad, rewardVm: self)
-                let key = "reward_\(ad.ad_id)_\(ad.param)"
-                webViewVMCache[key] = vm
-                // 非同期でロード開始
-                vm.loadWebPageOnce(webResource: ad.webview_url.contents)
-            }
+            // 件数が多いとメモリを圧迫するため、画面に近づいた時点でRewardWebViewが読み込む
+            break
             
         case .BANNER:
             #if DEBUG
@@ -160,25 +152,9 @@ class AdViewModel: ObservableObject {
                 let key = "banner_\(ad.ad_id)_\(ad.param)"
                 webViewVMCache[key] = vm
                 // 非同期でロード開始
-                vm.loadWebPageOnce(webResource: ad.webview_url)
+                vm.preloadWebPage(webResource: ad.webview_url)
             }
         }
-    }
-    
-    func getOrCreateRewardVM(for ad: Reward) -> BaseWebViewVM {
-        let key = "reward_\(ad.ad_id)_\(ad.param)"
-        if let cached = webViewVMCache[key] {
-            #if DEBUG
-            print("[AdViewModel] Using cached VM for reward ad \(ad.ad_id)")
-            #endif
-            return cached
-        }
-        // フォールバック（キャッシュミス時）
-        #if DEBUG
-        print("[AdViewModel] Cache miss, creating new VM for reward ad \(ad.ad_id)")
-        #endif
-        let vm = BaseWebViewVM(ad: ad, rewardVm: self)
-        return vm
     }
     
     func getOrCreateBannerVM(for ad: Banner) -> BaseWebViewVM {

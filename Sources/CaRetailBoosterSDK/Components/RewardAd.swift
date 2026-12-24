@@ -17,25 +17,13 @@ struct RewardAd: View {
     }
     
     public var body: some View {
-        let vm = adVm.getOrCreateRewardVM(for: ad)
-        SwiftUIWebView(viewModel: vm)
-            .onAppear(perform: {
-                if !adVm.hasImpressionBeenSent(for: ad.ad_id) {
-                    vm.enableImpTracking(adType: .REWARD)
-                    adVm.markImpressionSent(for: ad.ad_id)
-                }
-                // 既に事前ロード済みの場合はスキップされる
-                vm.loadWebPageOnce(webResource: ad.webview_url.contents)
-            })
+        RewardWebView(ad: ad, adVm: adVm)
             .frame(width: adVm.options?.size?.width ?? 173, height: adVm.options?.size?.height ?? 210)
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Alert)) { data in
                 print("[RewardAd] Alert notification received")
                 // TODO: エラー通知
                 showErrorAlert = true
             }
-            .onDisappear(perform: {
-                vm.stopTracking()
-            })
             .modifier(RewardModalModifier(adVm: adVm))
     }
 }

@@ -23,6 +23,7 @@ struct BannerAd: View {
                 vm.enableImpTracking(adType: .BANNER)
                 // 既に事前ロード済みの場合はスキップされる
                 vm.loadWebPageOnce(webResource: ad.webview_url)
+                vm.startTrackingIfPageLoaded()
             })
             .frame(
                 width: adVm.options?.size?.width ?? CGFloat(ad.width),
