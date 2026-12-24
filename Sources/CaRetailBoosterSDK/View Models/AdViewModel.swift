@@ -152,7 +152,7 @@ class AdViewModel: ObservableObject {
                 let key = "banner_\(ad.ad_id)_\(ad.param)"
                 webViewVMCache[key] = vm
                 // 非同期でロード開始
-                vm.loadWebPageOnce(webResource: ad.webview_url)
+                vm.preloadWebPage(webResource: ad.webview_url)
             }
         }
     }

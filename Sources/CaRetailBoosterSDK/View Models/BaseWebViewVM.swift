@@ -48,6 +48,13 @@ class BaseWebViewVM: ObservableObject {
     
     // WebViewロード済みフラグ（onAppear多重実行防止）
     private var isLoaded: Bool = false
+    
+    // ページの読み込みが完了したか
+    private(set) var isPageLoaded: Bool = false
+    // インプレッションを送信したか
+    private var isImpressionSent: Bool = false
+    // 表示前の読み込み完了を受け取る（navigationDelegateは弱参照のため、ここで保持する）
+    private var preloadObserver: PreloadObserver?
 
     // init for banner
     init(bannerAd: Banner) {
@@ -78,6 +85,41 @@ class BaseWebViewVM: ObservableObject {
         }
         loadWebPage(webResource: webResource)
         isLoaded = true
+    }
+    
+    /// 表示前にページを読み込む
+    func preloadWebPage(webResource: String) {
+        let observer = PreloadObserver { [weak self] in
+            self?.isPageLoaded = true
+        }
+        preloadObserver = observer
+        webView.navigationDelegate = observer
+        loadWebPageOnce(webResource: webResource)
+    }
+    
+    /// ページの読み込みが完了したときに呼ぶ
+    func pageDidLoad() {
+        isPageLoaded = true
+        startTracking()
+    }
+    
+    /// 表示前に読み込みが完了していた場合に、インプレッションの計測を始める
+    func startTrackingIfPageLoaded() {
+        guard isPageLoaded, !isImpressionSent else { return }
+        startTracking()
+    }
+    
+    private func startTracking() {
+        guard enableTracking else { return }
+        AdTracking.trackImpression(
+            webView: webView,
+            endpoint: trackingEndpoint ?? "",
+            param: trackingParam ?? "",
+            adId: trackingAdId ?? 0,
+            onVisible: { [weak self] in
+                self?.markImpressionSent()
+            }
+        )
     }
     
     // MARK: - Functions for messaging
@@ -185,6 +227,7 @@ class BaseWebViewVM: ObservableObject {
     
     /// 実際に表示され、インプレッションを送信したことを記録する
     func markImpressionSent() {
+        isImpressionSent = true
         guard let adId = ad?.ad_id else { return }
         rewardVm?.markImpressionSent(for: adId)
     }
@@ -194,5 +237,18 @@ class BaseWebViewVM: ObservableObject {
         Task { @MainActor in   
             AdTracking.stopTracking(param: trackingParam ?? "", adId: trackingAdId ?? 0)
         }
+    }
+}
+
+@available(iOS 13.0, *)
+private final class PreloadObserver: NSObject, WKNavigationDelegate {
+    private let onFinish: @MainActor () -> Void
+    
+    init(onFinish: @escaping @MainActor () -> Void) {
+        self.onFinish = onFinish
+    }
+    
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        onFinish()
     }
 }
