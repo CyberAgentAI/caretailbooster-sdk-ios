@@ -11,35 +11,42 @@ struct SwiftUIWebView: UIViewRepresentable {
     }
     
     func makeUIView(context: Context) -> WKWebView {
-        let userContentController = vm.webView
+        Self.configure(vm.webView, coordinator: context.coordinator)
+        return vm.webView
+    }
+    
+    static func configure(_ webView: WKWebView, coordinator: Coordinator) {
+        let userContentController = webView
             .configuration
             .userContentController
         
         // Clear all message handlers, if any
-        self.removeAllScriptMessageHandlers(userContentController: userContentController)
+        removeAllScriptMessageHandlers(userContentController: userContentController)
         
         // Message handler without reply
-        userContentController.add(context.coordinator, name: MessageHandler.playVideo.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.showModal.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.playVideoSurvey.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.closeModal.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.onMarkSuccess.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.onRewardFinish.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.fetchAds.rawValue)
-        userContentController.add(context.coordinator, name: MessageHandler.openUrl.rawValue)
+        // userContentControllerはハンドラーを強参照するので、循環参照を避けるため弱参照を挟む
+        let messageHandler = WeakScriptMessageHandler(coordinator)
+        userContentController.add(messageHandler, name: MessageHandler.playVideo.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.showModal.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.playVideoSurvey.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.closeModal.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.onMarkSuccess.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.onRewardFinish.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.fetchAds.rawValue)
+        userContentController.add(messageHandler, name: MessageHandler.openUrl.rawValue)
         
         // Handle alert
-        vm.webView.uiDelegate = context.coordinator
+        webView.uiDelegate = coordinator
         
-        vm.webView.navigationDelegate = context.coordinator
+        webView.navigationDelegate = coordinator
         
         // background color setting
-        vm.webView.isOpaque = false
-        vm.webView.backgroundColor = .clear
-        vm.webView.scrollView.backgroundColor = .clear
-        vm.webView.allowsLinkPreview = false
-        vm.webView.scrollView.bouncesZoom = false
-        vm.webView.scrollView.pinchGestureRecognizer?.isEnabled = false
+        webView.isOpaque = false
+        webView.backgroundColor = .clear
+        webView.scrollView.backgroundColor = .clear
+        webView.allowsLinkPreview = false
+        webView.scrollView.bouncesZoom = false
+        webView.scrollView.pinchGestureRecognizer?.isEnabled = false
         
         let css = "body { -webkit-user-select: none; -webkit-touch-callout: none; }"
         let script = WKUserScript(source: "var style = document.createElement('style'); style.innerHTML = '\(css)'; document.head.appendChild(style);", injectionTime: .atDocumentEnd, forMainFrameOnly: true)
@@ -53,10 +60,8 @@ struct SwiftUIWebView: UIViewRepresentable {
         userContentController.addUserScript(viewportScript)
         
         // window.open()を許可
-        vm.webView.uiDelegate = context.coordinator
-        vm.webView.navigationDelegate = context.coordinator
-        
-        return vm.webView
+        webView.uiDelegate = coordinator
+        webView.navigationDelegate = coordinator
     }
     
     func updateUIView(_ uiView: WKWebView, context: Context) {
@@ -66,7 +71,7 @@ struct SwiftUIWebView: UIViewRepresentable {
         return Coordinator(viewModel: vm)
     }
     
-    private func removeAllScriptMessageHandlers(userContentController: WKUserContentController) {
+    private static func removeAllScriptMessageHandlers(userContentController: WKUserContentController) {
         for name in MessageHandler.allCases {
             userContentController.removeScriptMessageHandler(forName: name.rawValue)
         }
@@ -89,9 +94,11 @@ extension SwiftUIWebView {
                         webView: webView,
                         endpoint: viewModel.trackingEndpoint ?? "",
                         param: viewModel.trackingParam ?? "",
-                        adId: viewModel.trackingAdId ?? 0
+                        adId: viewModel.trackingAdId ?? 0,
+                        onVisible: { [weak viewModel] in
+                            viewModel?.markImpressionSent()
+                        }
                     )
-                    
                 }
             }
             // Web view finished loading content
@@ -122,5 +129,21 @@ extension SwiftUIWebView {
             }
             self.viewModel.messageFrom(fromHandler: fromHandler, message: message.body as? String ?? "")
         }
+    }
+}
+
+@available(iOS 13.0, *)
+private final class WeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var handler: WKScriptMessageHandler?
+    
+    init(_ handler: WKScriptMessageHandler) {
+        self.handler = handler
+    }
+    
+    func userContentController(
+        _ userContentController: WKUserContentController,
+        didReceive message: WKScriptMessage
+    ) {
+        handler?.userContentController(userContentController, didReceive: message)
     }
 }

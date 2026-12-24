@@ -35,7 +35,8 @@ class BaseWebViewVM: ObservableObject {
         return webView
     }()
 
-    var rewardVm: AdViewModel?
+    // AdViewModelがVMをキャッシュするため、循環参照を避けて弱参照にする
+    weak var rewardVm: AdViewModel?
     var ad: Reward?
     var bannerAd: Banner?
 
@@ -180,6 +181,12 @@ class BaseWebViewVM: ObservableObject {
             print("[BaseWebViewVM] Impression tracking NOT enabled for \(adType) ad - conditions not met")
             #endif
         }
+    }
+    
+    /// 実際に表示され、インプレッションを送信したことを記録する
+    func markImpressionSent() {
+        guard let adId = ad?.ad_id else { return }
+        rewardVm?.markImpressionSent(for: adId)
     }
     
     func stopTracking() {

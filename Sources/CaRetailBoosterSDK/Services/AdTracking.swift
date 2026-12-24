@@ -71,7 +71,13 @@ struct AdTracking {
     }
     
     @MainActor
-    static func trackImpression(webView: WKWebView, endpoint: String, param: String, adId: Int) {
+    static func trackImpression(
+        webView: WKWebView,
+        endpoint: String,
+        param: String,
+        adId: Int,
+        onVisible: @escaping @MainActor () -> Void = {}
+    ) {
         let trackingKey = "impression_\(adId)_\(param)"
         
         #if DEBUG
@@ -83,8 +89,13 @@ struct AdTracking {
         
         let startTime = Date()
         
-        let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak webView] _ in
             Task { @MainActor in
+                // WebViewが解放されていたら監視を終了
+                guard let webView else {
+                    TimerManager.shared.stopTimer(for: trackingKey)
+                    return
+                }
                 let isVisible = isWebViewVisible(webView: webView)
                 if !isVisible {
                     // 可視でない場合は時間をリセット
@@ -99,6 +110,7 @@ struct AdTracking {
                    Date().timeIntervalSince(existingStartTime) >= visibilityDuration {
                     // 1秒以上経過している場合、タイマーを停止
                     TimerManager.shared.stopTimer(for: trackingKey)
+                    onVisible()
                     Task {
                         do {
                             try await impression(endpoint: endpoint, param: param)
